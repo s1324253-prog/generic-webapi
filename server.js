@@ -92,15 +92,20 @@ app.post('/api/', async (req, res) => {
 // 入力条件から日帰りの立ち寄りプランを作る専用エンドポイント
 app.post('/api/trip', async (req, res) => {
     try {
-        const { area, hours, budget, style, request = '' } = req.body;
+        const { origin, area, departureAt, hours, budget, style, request = '' } = req.body;
+        const cleanOrigin = typeof origin === 'string' ? origin.trim() : '';
         const cleanArea = typeof area === 'string' ? area.trim() : '';
+        const cleanDepartureAt = typeof departureAt === 'string' ? departureAt.trim() : '';
         const cleanRequest = typeof request === 'string' ? request.trim() : '';
         const cleanStyle = typeof style === 'string' ? style.trim() : '';
         const numericHours = Number(hours);
         const numericBudget = Number(budget);
 
-        if (!cleanArea || cleanArea.length > 100) {
-            return res.status(400).json({ error: '行き先は1〜100文字で入力してください。' });
+        if (!cleanOrigin || cleanOrigin.length > 100 || !cleanArea || cleanArea.length > 100) {
+            return res.status(400).json({ error: '出発地と行き先はそれぞれ1〜100文字で入力してください。' });
+        }
+        if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(cleanDepartureAt) || !Number.isFinite(Date.parse(cleanDepartureAt))) {
+            return res.status(400).json({ error: '出発予定日時を入力してください。' });
         }
         if (!Number.isInteger(numericHours) || numericHours < 2 || numericHours > 12) {
             return res.status(400).json({ error: '時間は2〜12時間で指定してください。' });
@@ -113,23 +118,37 @@ app.post('/api/trip', async (req, res) => {
         }
 
         const finalPrompt = fillTemplate(tripPromptTemplate, {
+            origin: cleanOrigin,
             area: cleanArea,
+            departureAt: cleanDepartureAt,
             hours: numericHours,
             budget: numericBudget,
             style: cleanStyle,
             request: cleanRequest || '特になし',
         });
-        const tripData = await callOpenAIJSON(finalPrompt);
-        const itinerary = tripData?.itinerary;
-
-        if (!tripData || typeof tripData !== 'object' || Array.isArray(tripData) ||
-            Object.keys(tripData).length !== 1 ||
-            !Array.isArray(itinerary) || itinerary.length < 3 || itinerary.length > 6 ||
-            !itinerary.every(isValidTripStop)) {
+        let tripData = await callOpenAIJSON(finalPrompt);
+        if (!isValidTripData(tripData)) {
             throw new Error('The generated itinerary did not match the required JSON structure.');
         }
+        let itinerary = tripData.itinerary;
+        let totalEstimatedCost = sumTripCosts(itinerary);
+        const minimumTarget = Math.ceil(numericBudget * 0.9);
 
-        res.json({ data: itinerary });
+        if (totalEstimatedCost === null || totalEstimatedCost < minimumTarget || totalEstimatedCost > numericBudget) {
+            const correctionPrompt = `${finalPrompt}\n\n予算配分を調整してください。各スポットの estimatedCost を「約1,200円」または「0円」の形式にし、合計を ${minimumTarget}〜${numericBudget}円に収めてください。行き先と希望に合った現実的な費用にし、金額を水増ししたり無関係な出費を加えたりしないでください。\n現行案: ${JSON.stringify(tripData)}`;
+            tripData = await callOpenAIJSON(correctionPrompt);
+            if (!isValidTripData(tripData)) {
+                throw new Error('The corrected itinerary did not match the required JSON structure.');
+            }
+            itinerary = tripData.itinerary;
+            totalEstimatedCost = sumTripCosts(itinerary);
+        }
+
+        if (totalEstimatedCost === null || totalEstimatedCost < minimumTarget || totalEstimatedCost > numericBudget) {
+            throw new Error('The generated itinerary did not fit the requested budget range.');
+        }
+
+        res.json({ data: tripData, totalEstimatedCost });
     } catch (error) {
         if (error.status) {
             console.error(`Trip API provider returned HTTP ${error.status}.`);
@@ -154,8 +173,39 @@ app.post('/api/trip', async (req, res) => {
 function isValidTripStop(stop) {
     const fields = ['time', 'title', 'description', 'location', 'estimatedCost', 'category', 'tip'];
     return stop && typeof stop === 'object' && !Array.isArray(stop) &&
-        Object.keys(stop).length === fields.length &&
-        fields.every(key => typeof stop[key] === 'string' && stop[key].trim().length > 0);
+        Object.keys(stop).length === fields.length + 1 &&
+        fields.every(key => typeof stop[key] === 'string' && stop[key].trim().length > 0) &&
+        (stop.shop === null || isValidShop(stop.shop));
+}
+
+function isValidTripData(tripData) {
+    const itinerary = tripData?.itinerary;
+    const transport = tripData?.transport;
+    return tripData && typeof tripData === 'object' && !Array.isArray(tripData) &&
+        Object.keys(tripData).length === 2 &&
+        transport && typeof transport === 'object' && !Array.isArray(transport) &&
+        Object.keys(transport).length === 4 &&
+        ['overview', 'duration', 'arrivalPoint', 'note'].every(key => typeof transport[key] === 'string' && transport[key].trim()) &&
+        Array.isArray(itinerary) && itinerary.length >= 3 && itinerary.length <= 6 &&
+        itinerary.every(isValidTripStop);
+}
+
+function isValidShop(shop) {
+    const fields = ['name', 'genre', 'address', 'recommendedItem', 'price', 'openingHours', 'access', 'reason'];
+    return shop && typeof shop === 'object' && !Array.isArray(shop) &&
+        Object.keys(shop).length === fields.length &&
+        fields.every(key => typeof shop[key] === 'string' && shop[key].trim().length > 0);
+}
+
+function sumTripCosts(itinerary) {
+    const costs = itinerary.map(({ estimatedCost }) => {
+        const match = estimatedCost.match(/^約?((?:\d{1,3}(?:,\d{3})+|\d+))円$/);
+        if (!match) return null;
+        const amount = Number(match[1].replace(/,/g, ''));
+        return Number.isSafeInteger(amount) ? amount : null;
+    });
+    if (costs.some(cost => cost === null)) return null;
+    return costs.reduce((total, cost) => total + cost, 0);
 }
 
 // prompt.md 内の ${key} を variables の値で安全に置換する

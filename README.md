@@ -4,23 +4,23 @@ A flexible Node.js web API that allows you to create LLM-powered applications by
 
 ## よりみち旅（AI日帰りプランナー）
 
-このプロジェクトには、入力した行き先・時間・予算・気分に合わせて、AIが日帰りのおでかけプランを作るWebアプリを追加しています。
+このプロジェクトには、出発地・行き先・日時・時間・予算・気分に合わせて、AIが日帰りのおでかけプランを作るWebアプリを追加しています。
 
 1. `.env.local` に `OPENAI_API_KEY` を設定して `npm start` を実行します。
 2. ブラウザーで `http://localhost:8080` を開き、「よりみち旅」を選びます。
 3. 条件を入力してプランを作成します。生成したプランはタイムラインで確認でき、JSONも展開して見られます。
 
-`POST /api/trip` は `trip-prompt.md` の指示と入力条件を OpenAI API に送り、`{"itinerary":[...]}` 形式のJSONを求めます。サーバーで応答を `JSON.parse()` し、各スポットの項目を確認してから画面へ返します。プロンプトとUIはクイズアプリから独立しているため、既存の `quiz.html` も引き続き利用できます。
+`POST /api/trip` は `trip-prompt.md` の指示と入力条件を OpenAI API に送り、公共交通の概要と立ち寄り先を含むJSONを求めます。立ち寄り先にはおすすめ店舗を含める場合があり、サーバーで形式を確認してから画面へ返します。プロンプトとUIはクイズアプリから独立しているため、既存の `quiz.html` も引き続き利用できます。
 
-各スポットには `time`、`title`、`description`、`location`、`estimatedCost`、`category`、`tip` を含みます。費用や施設情報はAIによる目安です。
+各プランには出発地から目的地までの公共交通ルートの概要と所要時間の目安が含まれます。時刻表と運行状況はGoogle Mapsのリンク先で確認してください。立ち寄り先には `time`、`title`、`description`、`location`、`estimatedCost`、`category`、`tip` を含み、飲食店を案内する場合は店名、所在地、おすすめ品なども表示します。費用や店舗情報は目安です。
 
 ### Renderへデプロイ
 
-1. このリポジトリをGitHubへpushし、Renderで **New → Blueprint** からリポジトリを接続します。
-2. ルートの `render.yaml` を使ってデプロイします。Build Command は `npm ci`、Start Command は `npm start` です。
-3. Renderの初回セットアップで `OPENAI_API_KEY` を入力します。`.env.local` はGitに含めず、RenderのEnvironmentにもキーを登録してください。
+1. このリポジトリの `main` ブランチをGitHubへpushし、Renderで **New → Blueprint** から `generic-webapi` リポジトリを接続します。
+2. リポジトリ直下の `render.yaml` にある `yorimichi-trip-planner` サービスを作成します。Build Command は `npm ci`、Start Command は `npm start` です。
+3. Renderの初回セットアップで `OPENAI_API_KEY` を登録してデプロイします。`.env.local` はGitに含めず、APIキーを公開しないでください。
 
-デプロイ完了後、Renderが発行する `onrender.com` URLを共有できます。Freeプランは一定時間アクセスがないと停止するため、最初のアクセス時に起動待ちが発生することがあります。
+デプロイが完了するとRenderが `onrender.com` のURLを発行します。よりみち旅のページはそのURLの末尾に `/yorimichi.html` を付けて開き、生成画面のURLを共有してください。Freeプランは一定時間アクセスがないと停止するため、最初のアクセス時に起動待ちが発生することがあります。
 
 ## Features
 

@@ -22,8 +22,8 @@
       <div class="hero-copy">
         <p class="eyebrow">YOUR NEXT LITTLE ADVENTURE</p>
         <h1 id="hero-title">今日はどこへ、<br>よりみちしよう。</h1>
-        <p class="hero-lead">行き先と気分を教えてください。<br>AIが、あなたにちょうどいい一日を組み立てます。</p>
-        <div class="hero-tags"><span>⌁ 気ままに</span><span>◷ 日帰り</span><span>✳ あなただけのプラン</span></div>
+        <p class="hero-lead">出発地・行き先・気分を教えてください。<br>ルートの目安とおすすめ店つきの一日を組み立てます。</p>
+        <div class="hero-tags"><span>⌁ 気ままに</span><span>🚆 公共交通ルート</span><span>✳ お店の詳細つき</span></div>
       </div>
       <div class="hero-art" aria-hidden="true">
         <div class="sun"></div><div class="hill hill-back"></div><div class="hill hill-front"></div>
@@ -40,10 +40,22 @@
       </div>
       <form id="tripForm">
         <div class="form-grid">
+          <label class="field field-wide" for="origin">
+            <span class="field-label"><span class="field-icon">⌖</span> 出発地</span>
+            <input id="origin" name="origin" type="text" maxlength="100" placeholder="例：東京駅、横浜駅" required>
+            <span class="field-hint">駅名や住所を入力すると、目的地までの公共交通ルートを案内します</span>
+          </label>
+
           <label class="field field-wide" for="area">
             <span class="field-label"><span class="field-icon">⌖</span> 行き先・エリア</span>
             <input id="area" name="area" type="text" maxlength="100" placeholder="例：鎌倉、神戸、札幌" required>
             <span class="field-hint">行きたい街や、気になるエリアを入力</span>
+          </label>
+
+          <label class="field field-wide" for="departureAt">
+            <span class="field-label"><span class="field-icon">◷</span> 出発予定日時</span>
+            <input id="departureAt" name="departureAt" type="datetime-local" required>
+            <span class="field-hint">予定日時を表示します。地図リンク先でも同じ日時を選んでください</span>
           </label>
 
           <label class="field" for="hours">
@@ -75,7 +87,7 @@
 
           <label class="field field-wide" for="request">
             <span class="field-label"><span class="field-icon">＋</span> 追加の希望 <span class="optional">任意</span></span>
-            <input id="request" name="request" type="text" maxlength="240" placeholder="例：ひとり旅、駅から歩ける範囲、甘いものが食べたい">
+            <input id="request" name="request" type="text" maxlength="240" placeholder="例：横浜中華街で甘いもの、駅から歩ける範囲">
           </label>
         </div>
 
@@ -91,7 +103,7 @@
         <div class="loader-orbit"><span></span><span></span><span></span></div>
         <p class="eyebrow">MAKING YOUR ROUTE</p>
         <h2>よりみちを組み立てています…</h2>
-        <p>街のこと、移動のこと、あなたの気分を考え中。</p>
+        <p>街のこと、移動のこと、おすすめのお店を考え中。</p>
       </div>
       <div id="errorState" class="error-card" role="alert" hidden>
         <span class="error-icon">!</span><div><h2>プランを作れませんでした</h2><p id="errorMessage"></p></div>
@@ -102,12 +114,23 @@
           <button class="text-button" id="copyButton" type="button">▣ <span>プランをコピー</span></button>
         </div>
         <div class="plan-meta" id="planMeta"></div>
+        <section class="route-card" aria-labelledby="routeTitle">
+          <div class="route-card-heading"><span class="route-icon" aria-hidden="true">🚆</span><div><p class="eyebrow">GETTING THERE</p><h3 id="routeTitle">目的地までの公共交通</h3></div></div>
+          <div class="route-journey"><span id="routeOrigin"></span><span class="route-arrow" aria-hidden="true">→</span><span id="routeDestination"></span></div>
+          <div class="route-details"><span id="routeDuration"></span><span id="routeArrival"></span></div>
+          <p class="route-overview" id="routeOverview"></p>
+          <p class="route-note" id="routeNote"></p>
+          <p class="route-date-note" id="routeDateNote"></p>
+          <div class="route-actions"><a id="outboundRouteLink" class="route-link" target="_blank" rel="noopener noreferrer">Google Mapsで往路のルート・時刻を見る ↗</a><a id="returnRouteLink" class="route-link route-link-secondary" target="_blank" rel="noopener noreferrer">Google Mapsで帰りのルートを見る ↗</a></div>
+          <p class="route-disclaimer">所要時間・経路は目安です。リンク先で出発日時を設定すると、当日の運行状況や乗換を確認できます。</p>
+        </section>
         <div class="timeline" id="timeline"></div>
+        <section id="shopSearchFallback" class="shop-search-fallback" hidden></section>
         <details class="json-details">
           <summary>生成されたJSONを見る</summary>
           <pre id="jsonOutput"></pre>
         </details>
-        <p class="disclaimer">費用や営業時間は目安です。お出かけ前に各施設の最新情報をご確認ください。</p>
+        <p class="disclaimer">合計は現地での移動・飲食・施設費の目安です。目的地までの長距離往復交通費は含みません。店舗や施設の住所・営業時間・価格は、訪問前にリンク先などで最新情報をご確認ください。</p>
       </div>
     </section>
 
@@ -123,6 +146,7 @@
     const submitButton = document.getElementById('submitButton');
     let currentPlan = null;
     let currentConditions = null;
+    let currentPlanTotal = null;
 
     const icons = { '食事': '🥢', 'カフェ': '☕', '散策': '🚶', '自然': '🌿', '文化': '🏛️', '買い物': '🛍️', '体験': '✨', '休憩': '☁️' };
 
@@ -130,7 +154,9 @@
       event.preventDefault();
       const values = new FormData(form);
       currentConditions = {
+        origin: values.get('origin').trim(),
         area: values.get('area').trim(),
+        departureAt: values.get('departureAt'),
         hours: Number(values.get('hours')),
         budget: Number(values.get('budget')),
         style: values.get('style'),
@@ -149,16 +175,26 @@
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.error || '通信に失敗しました。');
 
-        // server.js が OpenAI のJSON文字列を JSON.parse() で読み取り、
-        // 返された構造化データから旅程UIを組み立てる。
-        const itinerary = payload.data;
-        if (!Array.isArray(itinerary) || itinerary.length < 3 || itinerary.some(stop =>
+        const plan = payload.data;
+        const itinerary = plan?.itinerary;
+        if (!plan || !plan.transport || !['overview', 'duration', 'arrivalPoint', 'note']
+          .every(key => typeof plan.transport[key] === 'string' && plan.transport[key].trim()) ||
+          !Array.isArray(itinerary) || itinerary.length < 3 || itinerary.some(stop =>
           !stop || ['time', 'title', 'description', 'location', 'estimatedCost', 'category', 'tip']
             .some(key => typeof stop[key] !== 'string' || !stop[key].trim()))) {
           throw new Error('生成データの形式が正しくありません。もう一度お試しください。');
         }
-        currentPlan = itinerary;
-        renderPlan(itinerary, currentConditions);
+        if (itinerary.some(stop => stop.shop !== null && (!stop.shop ||
+          ['name', 'genre', 'address', 'recommendedItem', 'price', 'openingHours', 'access', 'reason']
+            .some(key => typeof stop.shop[key] !== 'string' || !stop.shop[key].trim())))) {
+          throw new Error('店舗情報を読み取れませんでした。もう一度お試しください。');
+        }
+        if (!Number.isInteger(payload.totalEstimatedCost) || payload.totalEstimatedCost < 0) {
+          throw new Error('合計金額を読み取れませんでした。もう一度お試しください。');
+        }
+        currentPlan = plan;
+        currentPlanTotal = payload.totalEstimatedCost;
+        renderPlan(plan, currentConditions, currentPlanTotal);
         setView('result');
       } catch (error) {
         document.getElementById('errorMessage').textContent = error.message;
@@ -175,12 +211,38 @@
       planResult.hidden = view !== 'result';
     }
 
-    function renderPlan(stops, conditions) {
+    function mapsDirectionsUrl(origin, destination) {
+      const params = new URLSearchParams({ api: '1', origin, destination, travelmode: 'transit' });
+      return `https://www.google.com/maps/dir/?${params.toString()}`;
+    }
+
+    function mapsSearchUrl(query) {
+      const params = new URLSearchParams({ api: '1', query });
+      return `https://www.google.com/maps/search/?${params.toString()}`;
+    }
+
+    function tabelogSearchUrl(query) {
+      const params = new URLSearchParams({ sk: query });
+      return `https://tabelog.com/rst/rstsearch/?${params.toString()}`;
+    }
+
+    function renderPlan(plan, conditions, totalEstimatedCost) {
+      const stops = plan.itinerary;
       document.getElementById('resultArea').textContent = conditions.area;
       document.getElementById('resultSummary').textContent = `${conditions.hours}時間のおでかけ · ${conditions.style}`;
+      document.getElementById('routeOrigin').textContent = conditions.origin;
+      document.getElementById('routeDestination').textContent = conditions.area;
+      document.getElementById('routeDuration').textContent = `目安 ${plan.transport.duration}`;
+      document.getElementById('routeArrival').textContent = `到着エリア ${plan.transport.arrivalPoint}`;
+      document.getElementById('routeOverview').textContent = plan.transport.overview;
+      document.getElementById('routeNote').textContent = plan.transport.note;
+      document.getElementById('routeDateNote').textContent = `出発予定：${conditions.departureAt.replace('T', ' ')}`;
+      document.getElementById('outboundRouteLink').href = mapsDirectionsUrl(conditions.origin, conditions.area);
+      document.getElementById('returnRouteLink').href = mapsDirectionsUrl(conditions.area, conditions.origin);
       const meta = document.getElementById('planMeta');
       meta.replaceChildren();
-      [`◷ ${conditions.hours}時間`, `￥ 予算 ${conditions.budget.toLocaleString('ja-JP')}円`, `✦ ${stops.length}スポット`].forEach(text => {
+      const remainingBudget = conditions.budget - totalEstimatedCost;
+      [`◷ ${conditions.hours}時間`, `￥ 予算 ${conditions.budget.toLocaleString('ja-JP')}円`, `合計目安 ${totalEstimatedCost.toLocaleString('ja-JP')}円`, `残り ${remainingBudget.toLocaleString('ja-JP')}円`, `✦ ${stops.length}スポット`].forEach(text => {
         const chip = document.createElement('span'); chip.className = 'meta-chip'; chip.textContent = text; meta.append(chip);
       });
 
@@ -200,19 +262,72 @@
         const tip = document.createElement('p'); tip.className = 'stop-tip'; tip.textContent = `✳ ${stop.tip}`;
         const cost = document.createElement('span'); cost.className = 'stop-cost'; cost.textContent = stop.estimatedCost;
         body.append(top, title, location, description, tip);
+        if (stop.shop) {
+          const shop = document.createElement('section'); shop.className = 'shop-recommendation';
+          const shopHeading = document.createElement('h4'); shopHeading.textContent = `おすすめのお店：${stop.shop.name}`;
+          const shopReason = document.createElement('p'); shopReason.className = 'shop-reason'; shopReason.textContent = stop.shop.reason;
+          const shopDetails = document.createElement('dl'); shopDetails.className = 'shop-details';
+          [['ジャンル', stop.shop.genre], ['住所', stop.shop.address], ['おすすめ', `${stop.shop.recommendedItem}（${stop.shop.price}）`], ['営業時間', stop.shop.openingHours], ['アクセス', stop.shop.access]].forEach(([label, value]) => {
+            const row = document.createElement('div'); row.className = 'shop-detail-row';
+            const term = document.createElement('dt'); term.textContent = label;
+            const detail = document.createElement('dd'); detail.textContent = value;
+            row.append(term, detail); shopDetails.append(row);
+          });
+          const ratingLinks = document.createElement('div'); ratingLinks.className = 'shop-rating-links';
+          const tabelogLink = document.createElement('a'); tabelogLink.className = 'shop-rating-link shop-rating-link-primary';
+          tabelogLink.href = tabelogSearchUrl(stop.shop.name);
+          tabelogLink.target = '_blank'; tabelogLink.rel = 'noopener noreferrer'; tabelogLink.textContent = '食べログで店名を検索 ↗';
+          const areaTabelogLink = document.createElement('a'); areaTabelogLink.className = 'shop-rating-link';
+          areaTabelogLink.href = tabelogSearchUrl(`${conditions.area} ${stop.shop.genre}`);
+          areaTabelogLink.target = '_blank'; areaTabelogLink.rel = 'noopener noreferrer'; areaTabelogLink.textContent = 'エリア・ジャンルで探す ↗';
+          const shopMap = document.createElement('a'); shopMap.className = 'shop-rating-link';
+          shopMap.href = mapsSearchUrl(`${stop.shop.name} ${stop.shop.address}`);
+          shopMap.target = '_blank'; shopMap.rel = 'noopener noreferrer'; shopMap.textContent = 'Google Mapsで評価・場所を見る ↗';
+          ratingLinks.append(tabelogLink, areaTabelogLink, shopMap);
+          const ratingNote = document.createElement('p'); ratingNote.className = 'shop-rating-note';
+          ratingNote.textContent = '評価は各サービスでご確認ください（評価基準はサービスごとに異なります）。';
+          shop.append(shopHeading, shopReason, shopDetails, ratingLinks, ratingNote);
+          body.append(shop);
+        }
         card.append(marker, body, cost);
         timeline.append(card);
       });
-      document.getElementById('jsonOutput').textContent = JSON.stringify({ itinerary: stops }, null, 2);
+      renderShopSearchFallback(stops, conditions);
+      document.getElementById('jsonOutput').textContent = JSON.stringify({ totalEstimatedCost, ...plan }, null, 2);
       resultSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function renderShopSearchFallback(stops, conditions) {
+      const fallback = document.getElementById('shopSearchFallback');
+      fallback.replaceChildren();
+      const requestContext = `${conditions.style} ${conditions.request}`;
+      const wantsFood = /食べ歩き|食べたい|甘い|スイーツ|おやつ|中華街|グルメ|カフェ|甘味/.test(requestContext);
+      if (!wantsFood || stops.some(stop => stop.shop)) {
+        fallback.hidden = true;
+        return;
+      }
+
+      const searchTerm = /甘い|スイーツ|おやつ|甘味/.test(requestContext) ? 'スイーツ 甘味処' : '食べ歩き グルメ';
+      const heading = document.createElement('h3'); heading.textContent = 'このエリアのお店を探す';
+      const description = document.createElement('p'); description.textContent = '店名を特定できるおすすめがないため、エリアとジャンルから評価付きのお店を検索できます。';
+      const links = document.createElement('div'); links.className = 'shop-rating-links';
+      const tabelogLink = document.createElement('a'); tabelogLink.className = 'shop-rating-link shop-rating-link-primary';
+      tabelogLink.href = tabelogSearchUrl(`${conditions.area} ${searchTerm}`);
+      tabelogLink.target = '_blank'; tabelogLink.rel = 'noopener noreferrer'; tabelogLink.textContent = '食べログで評価を見ながら探す ↗';
+      const mapsLink = document.createElement('a'); mapsLink.className = 'shop-rating-link';
+      mapsLink.href = mapsSearchUrl(`${conditions.area} ${searchTerm}`);
+      mapsLink.target = '_blank'; mapsLink.rel = 'noopener noreferrer'; mapsLink.textContent = 'Google Mapsで探す ↗';
+      links.append(tabelogLink, mapsLink);
+      fallback.append(heading, description, links);
+      fallback.hidden = false;
     }
 
     document.getElementById('copyButton').addEventListener('click', async () => {
       if (!currentPlan) return;
-      const text = currentPlan.map(stop => `${stop.time}　${stop.title}（${stop.location}）\n${stop.description}\n目安 ${stop.estimatedCost} · ${stop.tip}`).join('\n\n');
+      const text = currentPlan.itinerary.map(stop => `${stop.time}　${stop.title}（${stop.location}）\n${stop.description}\n目安 ${stop.estimatedCost} · ${stop.tip}${stop.shop ? `\nおすすめ：${stop.shop.name}／${stop.shop.recommendedItem}（${stop.shop.price}）\n${stop.shop.address} · ${stop.shop.reason}` : ''}`).join('\n\n');
       const buttonLabel = document.querySelector('#copyButton span');
       try {
-        await navigator.clipboard.writeText(`${currentConditions.area}のよりみちプラン\n\n${text}`);
+        await navigator.clipboard.writeText(`${currentConditions.origin}から${currentConditions.area}へのよりみちプラン\n出発予定 ${currentConditions.departureAt.replace('T', ' ')}\n公共交通の目安：${currentPlan.transport.overview}（${currentPlan.transport.duration}）\n合計目安 ${currentPlanTotal.toLocaleString('ja-JP')}円 / 予算 ${currentConditions.budget.toLocaleString('ja-JP')}円\n\n${text}`);
         buttonLabel.textContent = 'コピーしました';
         setTimeout(() => { buttonLabel.textContent = 'プランをコピー'; }, 1800);
       } catch {
@@ -220,6 +335,12 @@
         setTimeout(() => { buttonLabel.textContent = 'プランをコピー'; }, 1800);
       }
     });
+
+    const departureInput = document.getElementById('departureAt');
+    const suggestedDeparture = new Date();
+    suggestedDeparture.setMinutes(Math.ceil(suggestedDeparture.getMinutes() / 30) * 30, 0, 0);
+    const localDateTime = new Date(suggestedDeparture.getTime() - suggestedDeparture.getTimezoneOffset() * 60000);
+    departureInput.value = localDateTime.toISOString().slice(0, 16);
   </script>
 </body>
 </html>
